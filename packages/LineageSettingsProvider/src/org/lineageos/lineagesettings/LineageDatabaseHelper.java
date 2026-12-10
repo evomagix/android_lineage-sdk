@@ -442,7 +442,7 @@ public class LineageDatabaseHelper extends SQLiteOpenHelper{
             loadBooleanSetting(stmt, LineageSettings.Secure.VOLUME_PANEL_ON_LEFT,
                     R.bool.def_volume_panel_on_left);
 
-            // DriftVaneOS: brightness slider always shown (2), at the top of QS (0)
+            // CustomOS: brightness slider always shown (2), at the top of QS (0)
             loadIntegerSetting(stmt, LineageSettings.Secure.QS_SHOW_BRIGHTNESS_SLIDER,
                     R.integer.def_qs_show_brightness_slider_mode);
 
@@ -452,7 +452,7 @@ public class LineageDatabaseHelper extends SQLiteOpenHelper{
             loadBooleanSetting(stmt, LineageSettings.Secure.BERRY_BLACK_THEME,
                     R.bool.def_berry_black_theme);
 
-            // DriftVaneOS: no AOSP media player on the lock screen by default
+            // CustomOS: no AOSP media player on the lock screen by default
             // (the dynamic bar's media pill shows what's playing instead)
             try {
                 Settings.Secure.putInt(mContext.getContentResolver(),
@@ -461,7 +461,7 @@ public class LineageDatabaseHelper extends SQLiteOpenHelper{
                 Log.w(TAG, "couldn't set lock screen media default", e);
             }
 
-            // DriftVaneOS: Smooth display on by default (same value the
+            // CustomOS: Smooth display on by default (same value the
             // Settings toggle writes: Infinity = highest refresh rate)
             try {
                 Settings.System.putFloat(mContext.getContentResolver(),
@@ -470,14 +470,14 @@ public class LineageDatabaseHelper extends SQLiteOpenHelper{
                 Log.w(TAG, "couldn't set smooth display default", e);
             }
 
-            // DriftVaneOS: no lock screen widgets (swiping the glance stack shouldn't open them)
+            // CustomOS: no lock screen widgets (swiping the glance stack shouldn't open them)
             try {
                 Settings.Secure.putInt(mContext.getContentResolver(), "glanceable_hub_enabled", 0);
             } catch (Exception e) {
                 Log.w(TAG, "couldn't turn off lock screen widgets", e);
             }
 
-            // DriftVaneOS: small lock screen clock by default ("Dynamic clock" off)
+            // CustomOS: small lock screen clock by default ("Dynamic clock" off)
             try {
                 Settings.Secure.putInt(mContext.getContentResolver(),
                         "lockscreen_use_double_line_clock", 0);
@@ -485,7 +485,7 @@ public class LineageDatabaseHelper extends SQLiteOpenHelper{
                 Log.w(TAG, "couldn't set the lock screen clock size default", e);
             }
 
-            // DriftVaneOS: "Outline" volume slider style by default (5, see DriftVane Enhancements)
+            // CustomOS: "Outline" volume slider style by default (5, see Custom Enhancements)
             try {
                 if (Settings.System.getString(mContext.getContentResolver(), "custom_volume_styles") == null) {
                     Settings.System.putInt(mContext.getContentResolver(), "custom_volume_styles", 5);
@@ -494,7 +494,7 @@ public class LineageDatabaseHelper extends SQLiteOpenHelper{
                 Log.w(TAG, "couldn't set volume style default", e);
             }
 
-            // DriftVaneOS: blue by default, in the most colorful Material You style (Vibrant).
+            // CustomOS: blue by default, in the most colorful Material You style (Vibrant).
             // Same format Android uses for a preset color picked in Wallpaper & style, so
             // picking another color or "Wallpaper colors" there works as normal.
             // Only when nothing is set yet, so it never overrides a user's pick.
