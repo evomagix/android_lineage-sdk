@@ -84,7 +84,7 @@ public class NetworkTraffic extends TextView {
     private final SettingsObserver mObserver;
 
     private int mMode = MODE_DISABLED;
-    private int mPosition = POSITION_CENTER;
+    private int mPosition = POSITION_END;
     private int mViewPosition = -1;
     private boolean mNetworkTrafficIsVisible;
     private long mTxKbps;
@@ -463,13 +463,33 @@ public class NetworkTraffic extends TextView {
         return mConnectivityManager.getActiveNetwork() != null;
     }
 
+    private boolean hasCenteredCutout() {
+        try {
+            android.view.Display display = mContext.getDisplay();
+            if (display == null) return false;
+            android.view.DisplayCutout cutout = display.getCutout();
+            if (cutout == null) return false;
+            android.graphics.Rect top = cutout.getBoundingRectTop();
+            if (top.isEmpty()) return false;
+            android.graphics.Point size = new android.graphics.Point();
+            display.getRealSize(size);
+            int third = size.x / 3;
+            return top.centerX() >= third && top.centerX() <= (size.x - third);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void updateSettings() {
         ContentResolver resolver = mContext.getContentResolver();
 
         mMode = LineageSettings.Secure.getInt(resolver,
                 LineageSettings.Secure.NETWORK_TRAFFIC_MODE, 0);
         mPosition = LineageSettings.Secure.getInt(resolver,
-                LineageSettings.Secure.NETWORK_TRAFFIC_POSITION, POSITION_CENTER);
+                LineageSettings.Secure.NETWORK_TRAFFIC_POSITION, POSITION_END);
+        if (mPosition == POSITION_CENTER && hasCenteredCutout()) {
+            mPosition = POSITION_END;
+        }
         mAutoHide = LineageSettings.Secure.getInt(resolver,
                 LineageSettings.Secure.NETWORK_TRAFFIC_AUTOHIDE, 0) == 1;
         mHideArrows = LineageSettings.Secure.getInt(resolver,
