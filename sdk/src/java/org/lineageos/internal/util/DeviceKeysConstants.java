@@ -29,10 +29,19 @@ public class DeviceKeysConstants {
         PLAY_PAUSE_MUSIC,
         SCREENSHOT,
         PARTIAL_SCREENSHOT,
-        CYCLE_RINGER_MODE;
+        CYCLE_RINGER_MODE,
+        TORCH,
+        VOLUME_PANEL,
+        CLEAR_ALL_NOTIFICATIONS,
+        NOTIFICATIONS,
+        QS_PANEL,
+        POWER_MENU,
+        CONTEXTUAL_SEARCH,
+        SILENCE_CALL,
+        LAUNCH_APP;
 
         public static Action fromIntSafe(int id) {
-            if (id < NOTHING.ordinal() || id > Action.values().length) {
+            if (id < NOTHING.ordinal() || id >= Action.values().length) {
                 return NOTHING;
             }
             return Action.values()[id];
@@ -42,6 +51,14 @@ public class DeviceKeysConstants {
             return fromIntSafe(LineageSettings.System.getIntForUser(cr,
                     setting, def.ordinal(), UserHandle.USER_CURRENT));
         }
+    }
+
+    public static String getLaunchAppSetting(String actionSetting) {
+        return actionSetting + "_app";
+    }
+
+    public static String getLaunchShortcutSetting(String actionSetting) {
+        return actionSetting + "_shortcut";
     }
 
     // Masks for checking presence of hardware keys.
