@@ -24,6 +24,8 @@ import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.RemoteException;
 import android.os.ServiceManager;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.text.format.DateUtils;
 import android.util.Log;
 
@@ -35,6 +37,8 @@ import org.lineageos.platform.internal.health.ccprovider.Deadline;
 import org.lineageos.platform.internal.health.ccprovider.Limit;
 import org.lineageos.platform.internal.health.ccprovider.Toggle;
 
+import vendor.lineage.health.ChargingControlSupportedMode;
+import vendor.lineage.health.ChargingLimitInfo;
 import vendor.lineage.health.IChargingControl;
 
 import java.io.PrintWriter;
@@ -65,11 +69,17 @@ public class ChargingControlController extends LineageHealthFeature {
             LineageSettings.System.CHARGING_CONTROL_START_TIME);
     private final Uri TARGET_TIME_URI = LineageSettings.System.getUriFor(
             LineageSettings.System.CHARGING_CONTROL_TARGET_TIME);
+    private final Uri BYPASS_CHARGING_URI = Settings.Secure.getUriFor(
+            "custom_bypass_charging");
+    private final Uri BYPASS_GAME_ACTIVE_URI = Settings.Secure.getUriFor(
+            "custom_bypass_charging_game_active");
 
     // Internal state
     private float mBatteryPct;
     private boolean mIsPowerConnected;
     private boolean mIsControlCancelledOnce;
+    private boolean mBypassActive = false;
+    private int mBypassLockedTarget = -1;
 
     // Current selected provider
     private ChargingControlProvider mCurrentProvider;
@@ -279,9 +289,59 @@ public class ChargingControlController extends LineageHealthFeature {
         }
 
         // Register setting observer
-        registerSettings(MODE_URI, LIMIT_URI, ENABLED_URI, START_TIME_URI, TARGET_TIME_URI);
+        registerSettings(MODE_URI, LIMIT_URI, ENABLED_URI, START_TIME_URI, TARGET_TIME_URI,
+                BYPASS_CHARGING_URI, BYPASS_GAME_ACTIVE_URI);
 
         handleSettingChange();
+    }
+
+    private boolean isBypassRequested() {
+        boolean manual = Settings.Secure.getIntForUser(
+                mContentResolver, "custom_bypass_charging", 0, UserHandle.USER_CURRENT) == 1;
+        boolean game = Settings.Secure.getIntForUser(
+                mContentResolver, "custom_bypass_charging_game_active", 0, UserHandle.USER_CURRENT) == 1;
+        return manual || game;
+    }
+
+    private void applyBypassCharging(boolean active) {
+        if (mChargingControl == null) return;
+        try {
+            int supported = mChargingControl.getSupportedMode();
+            if ((supported & ChargingControlSupportedMode.LIMIT) != 0) {
+                if (active) {
+                    if (mBatteryPct <= 0f) {
+                        updateBatteryInfo();
+                    }
+                    if (mBypassLockedTarget < 0) {
+                        mBypassLockedTarget = Math.max(20, Math.min(99, Math.round(mBatteryPct)));
+                    }
+                    ChargingLimitInfo limit = new ChargingLimitInfo();
+                    limit.max = mBypassLockedTarget;
+                    limit.min = Math.max(15, mBypassLockedTarget - 1);
+                    mChargingControl.setChargingLimit(limit);
+                    mBypassActive = true;
+                    Log.i(TAG, "Hardware bypass charging enabled at " + mBypassLockedTarget + "%");
+                } else if (mBypassActive) {
+                    ChargingLimitInfo reset = new ChargingLimitInfo();
+                    reset.min = 0;
+                    reset.max = 100;
+                    mChargingControl.setChargingLimit(reset);
+                    mBypassActive = false;
+                    mBypassLockedTarget = -1;
+                    Log.i(TAG, "Hardware bypass charging disabled");
+                }
+            } else if ((supported & ChargingControlSupportedMode.TOGGLE) != 0) {
+                if (active) {
+                    mChargingControl.setChargingEnabled(false);
+                    mBypassActive = true;
+                } else if (mBypassActive) {
+                    mChargingControl.setChargingEnabled(true);
+                    mBypassActive = false;
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed toggling hardware bypass charging", e);
+        }
     }
 
     public boolean isChargingModeSupported(int mode) {
@@ -343,8 +403,8 @@ public class ChargingControlController extends LineageHealthFeature {
     }
 
     private void onPowerStatus(boolean enable) {
-        // Don't do anything if it is not enabled
-        if (!isEnabled()) {
+        // Don't do anything if neither charging control nor bypass charging is enabled
+        if (!isEnabled() && !isBypassRequested()) {
             return;
         }
 
@@ -352,6 +412,8 @@ public class ChargingControlController extends LineageHealthFeature {
             onPowerConnected();
             updateChargeControl();
         } else {
+            mBypassLockedTarget = -1;
+            applyBypassCharging(false);
             onPowerDisconnected();
         }
     }
@@ -411,6 +473,18 @@ public class ChargingControlController extends LineageHealthFeature {
     }
 
     protected void updateChargeControl() {
+        if (isBypassRequested()) {
+            if (mIsPowerConnected) {
+                applyBypassCharging(true);
+            } else {
+                mBypassLockedTarget = -1;
+                applyBypassCharging(false);
+            }
+            return;
+        } else if (mBypassActive) {
+            applyBypassCharging(false);
+        }
+
         if (!isEnabled() || mIsControlCancelledOnce || !mIsPowerConnected) {
             mCurrentProvider.disable();
             mChargingNotification.cancel();
@@ -473,9 +547,10 @@ public class ChargingControlController extends LineageHealthFeature {
 
     private void handleSettingChange() {
         int mode = getMode();
+        boolean shouldMonitor = isEnabled() || isBypassRequested();
 
-        if (mIsEnabled != isEnabled()) {
-            mIsEnabled = isEnabled();
+        if (mIsEnabled != shouldMonitor) {
+            mIsEnabled = shouldMonitor;
 
             if (mIsEnabled) {
                 if (mBattReceiver == null) {
@@ -485,14 +560,19 @@ public class ChargingControlController extends LineageHealthFeature {
                 }
                 IntentFilter battFilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
                 mContext.registerReceiver(mBattReceiver, battFilter);
-                Log.i(TAG, "Enabled charging control, start monitoring battery");
+                Log.i(TAG, "Enabled charging/bypass control, start monitoring battery");
             } else {
                 if (mBattReceiver != null) {
                     mContext.unregisterReceiver(mBattReceiver);
                     mBattReceiver = null;
                 }
-                Log.i(TAG, "Disabled charging control, stop monitoring battery");
+                Log.i(TAG, "Disabled charging/bypass control, stop monitoring battery");
             }
+        }
+
+        if (!isBypassRequested()) {
+            mBypassLockedTarget = -1;
+            applyBypassCharging(false);
         }
 
         if (!isProvideSupportCCMode(mode)) {
