@@ -97,6 +97,7 @@ public class NetworkTraffic extends TextView {
     private long mAutoHideThreshold;
     private int mUnits;
     private int mShowUnits;
+    private int mTextSizeScale = 100;
     private int mIconTint = Color.WHITE;
     private Drawable mDrawable;
 
@@ -227,6 +228,7 @@ public class NetworkTraffic extends TextView {
                     } else {
                         textSize = mTextSizeSingle;
                     }
+                    textSize = Math.max(1, Math.round(textSize * (mTextSizeScale / 100f)));
 
                     // Add information for downlink if it's called for
                     if (showDownstream) {
@@ -447,6 +449,9 @@ public class NetworkTraffic extends TextView {
             resolver.registerContentObserver(LineageSettings.Secure.getUriFor(
                     LineageSettings.Secure.NETWORK_TRAFFIC_SHOW_UNITS),
                     false, this, UserHandle.USER_ALL);
+            resolver.registerContentObserver(android.provider.Settings.System.getUriFor(
+                    "custom_network_traffic_text_size"),
+                    false, this, UserHandle.USER_ALL);
         }
 
         void unobserve() {
@@ -498,6 +503,9 @@ public class NetworkTraffic extends TextView {
                 LineageSettings.Secure.NETWORK_TRAFFIC_UNITS, UNITS_KILOBYTES);
         mShowUnits = LineageSettings.Secure.getInt(resolver,
                 LineageSettings.Secure.NETWORK_TRAFFIC_SHOW_UNITS, SHOW_UNITS_ON);
+        int rawScale = android.provider.Settings.System.getIntForUser(resolver,
+                "custom_network_traffic_text_size", 100, UserHandle.USER_CURRENT);
+        mTextSizeScale = Math.max(70, Math.min(150, rawScale));
 
         manageNetworkCallbacks();
 
